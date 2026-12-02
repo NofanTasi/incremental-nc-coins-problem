@@ -1,13 +1,5 @@
 #! /bin/bash
 
-cd ../pdf
-
-rm paper.pdf
-
-echo ""
-echo "FYI"
-echo "removed paper.pdf from /doc/pdf"
-
 cd ../tex
 
 rm paper.aux

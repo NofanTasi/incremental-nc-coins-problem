@@ -163,15 +163,6 @@ lemma coinsFromSquare_row_card
     rw [hcard, card_filter_le_of_bijective (by omega) (L i .) (hrow_bij i)]
     omega
 
-/-- Total number of coins in `coinsFromSquare n c L` is `n * c`. -/
-lemma coinsFromSquare_card
-    (n c : ℕ) (hc : c ≤ n)
-    (L : Fin n → Fin n → Fin n)
-    (hrow_bij : ∀ i : Fin n, Bijective (L i .)) :
-    #(coinsFromSquare n c L) = n * c := by
-  rw [Finset.card_eq_sum_card_fiberwise (f := Prod.fst) (t := univ) (fun _ _ => Finset.mem_univ _)]
-  simp [coinsFromSquare_row_card n c hc L hrow_bij]
-
 /-- Every row `i` of `coinsFromSquare n c L` contains at most `c` coins. -/
 lemma coinsFromSquare_row_le
     (n c : ℕ) (hc : c ≤ n)
@@ -253,6 +244,15 @@ lemma coinsFromSquare_diffDiag_le
     rw [heq]
     have hle := (hdiag (c - 1) (by omega)).2 d
     omega
+
+/-- Total number of coins in `coinsFromSquare n c L` is `n * c`. -/
+lemma coinsFromSquare_card
+    (n c : ℕ) (hc : c ≤ n)
+    (L : Fin n → Fin n → Fin n)
+    (hrow_bij : ∀ i : Fin n, Bijective (L i .)) :
+    #(coinsFromSquare n c L) = n * c := by
+  rw [Finset.card_eq_sum_card_fiberwise (f := Prod.fst) (t := univ) (fun _ _ => Finset.mem_univ _)]
+  simp [coinsFromSquare_row_card n c hc L hrow_bij]
 
 /-- **Part 1 Theorem:**
     For every `n ≥ 4`, every incremental `n × n` Latin square `L` represents a valid
