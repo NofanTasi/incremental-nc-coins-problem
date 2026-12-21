@@ -2,18 +2,19 @@
 
 cd ../tex
 
-pdflatex paper.tex
+pdflatex MathLib-paper.tex
 
-mv paper.pdf ../pdf
+mv MathLib-paper.pdf ../pdf
 
 echo ""
 echo "FYI"
-echo "file paper.pdf is in /doc/pdf"
+echo "file MathLib-paper.pdf is in /doc/pdf"
 
+pdflatex PaperLib-paper.tex
 
+mv PaperLib-paper.pdf ../pdf
 
-
-
-
-
+echo ""
+echo "FYI"
+echo "file PaperLib-paper.pdf is in /doc/pdf"
 

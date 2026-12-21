@@ -27,6 +27,8 @@ https://aixiv.science/abs/aixiv.261114.000001
 
 https://palomar-registry.org/entry?id=PALOMAR-2026-11-14-000018
 
+https://github.com/google-deepmind/formal-papers-2026/tree/main/other/incremental-nc-coins
+
 ## games
 
 the following 1 person game lets you experiment solving (n,c)-coins placements

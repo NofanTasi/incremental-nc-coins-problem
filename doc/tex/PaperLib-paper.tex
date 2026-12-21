@@ -1,0 +1,474 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black,
+  pdftitle={Incremental Cyclic Latin Squares Representing Non-Empty (n,q)-Queens Solutions},
+  pdfauthor={Marc Duponcheel and Luc Duponcheel}
+}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{remark}[definition]{Remark}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+
+\newcommand{\Nat}{\mathbb{N}}
+\newcommand{\Int}{\mathbb{Z}}
+\newcommand{\code}[1]{%
+  \ifmmode\text{\small\ttfamily #1}%
+  \else{\small\ttfamily\def\_{\textunderscore\allowbreak}#1}\fi}
+\setlength{\emergencystretch}{1.5em}
+
+\title{\textbf{Incremental Cyclic Latin Squares Representing\\
+Non-Empty $(n,q)$-Queens Solutions for $1 \le q \le n$}\\[6pt]
+\large A Machine-Checked Lean~4 Formalization on \code{PaperLib.Combinatorics.LatinSquare}}
+
+\author{Marc Duponcheel \and Luc Duponcheel}
+\date{2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The \emph{$n$-queens problem} allows at most $1$ queen on any row, column, sum-diagonal, and
+difference-diagonal; it has a unique solution for $n = 1$ and no solution for $n \in \{2, 3\}$.
+The \emph{$(n,q)$-queens problem} generalizes this to any natural number $q \le n$~\cite{LLW1990},
+asking for $n q$ board cells with at most $q$ cells on each row, column, sum-diagonal, and
+difference-diagonal (recovering $n$-queens at $q = 1$). Focusing on the non-empty thresholds
+$1 \le q \le n$, we show that a single \emph{incremental Latin square} $L : \code{LatinSquare (Fin n)}$
+simultaneously encodes valid $(n,q)$-queens solutions for all $1 \le q \le n$ via its strict
+sublevel sets $\{(i, j) \mid (L\,i\,j).\code{val} < q\}$ (Theorem~\ref{thm:main1}).
+
+Using the \emph{injective-majorization principle} (Lemma~\ref{lem:inj-maj}), we construct and
+machine-check:
+\begin{itemize}[nosep,topsep=3pt]
+  \item incremental \emph{cyclic} Latin squares \code{cyclicLatinSquare $\sigma$} (realized as
+  column-permuted isotopes of the additive Cayley square \code{LatinSquare.add (Fin n)} from
+  \code{PaperLib}) for every $n \ge 4$ with $n \notin \{4, 6\}$, via four infinite families
+  ($n \equiv 1, 5 \pmod 6$ for $n \ge 5$; $n \equiv 2, 4 \pmod 6$ for $n \ge 10$;
+  $n \equiv 3 \pmod 6$ for $n \ge 27$; $n \equiv 0 \pmod 6$ for $n \ge 12$) together with
+  four small cyclic witnesses $n \in \{8, 9, 15, 21\}$ (Theorem~\ref{thm:main2});
+  \item explicit non-cyclic incremental Latin squares \code{sqr4} and \code{sqr6} for
+  $n \in \{4, 6\}$, where no cyclic solution exists, yielding complete existence for all
+  $n \ge 4$ (Theorems~\ref{thm:main3} and~\ref{thm:main4}).
+\end{itemize}
+
+All definitions, lemmas, and theorems are formally verified in Lean~4 (\code{v4.36.0}) as a
+standalone \code{formal-papers} package (\code{Papers.incremental\_nc\_coins.*}) built directly on
+\code{PaperLib.Combinatorics.LatinSquare.Basic}~\cite{FormalPapers}, passing all 14 automated
+audit gates with zero \code{sorry}s under standard Lean axioms.
+\end{abstract}
+
+\tableofcontents
+
+\section{Introduction and Related Work}
+\label{sec:intro}
+
+Bell and Stevens~\cite{BS2009} survey classical $n$-queens and Latin-square constructions.
+Le, Li, and Wang~\cite{LLW1990} introduced the $(n,q)$-queens problem and constructed solutions
+\emph{separately} for each $1 \le q \le n$ via an intricate case analysis; generating a single
+solution takes $O(n^2)$ time, while naive diagonal verification across all thresholds takes
+$O(n^3)$ time.
+
+By contrast, an \emph{incremental Latin square} $L : \code{LatinSquare (Fin n)}$ constructs
+non-empty $(n,q)$-queens solutions \emph{simultaneously} for all $1 \le q \le n$ as strict
+sublevel sets \code{queensFromSquare q L}. Generating all $n$ non-empty solutions takes $O(n^2)$
+time in total, and the \emph{injective-majorization principle} (Lemma~\ref{lem:inj-maj}) replaces
+$O(n^3)$ diagonal counting with a single pointwise lower-bound majorant for each diagonal direction.
+
+Cavenagh and Wanless~\cite{CW2010} study unpermuted additive Cayley squares $(i, j) \mapsto (i + j) \bmod n$
+without diagonal capacity constraints, and Mirzavaziri and Yaqubi~\cite{MY2026} study cyclic Latin
+Eulerian numbers. Our \emph{cyclic incremental Latin squares} are column-permuted Cayley squares
+$(i, j) \mapsto (i + \sigma(j)) \bmod n$, which exist for all $n \ge 4$ except $n \in \{4, 6\}$.
+Related discussions using \emph{coins} terminology appear in~\cite{MO510135,PSE138939,MO516225},
+with companion and Palomar repositories in~\cite{CompanionRepo,PalomarLean}.
+
+\section{Squares, Threshold Slices, and the \code{PaperLib} Interface}
+\label{sec:defs}
+
+Throughout, our Lean~4 formalization lives in \code{namespace Papers.incremental\_nc\_coins}
+and imports \code{PaperLib.Combinatorics.LatinSquare.Basic}~\cite{FormalPapers}, which provides:
+\begin{itemize}[nosep,topsep=3pt]
+  \item \code{IsLatinSquare L} for a binary table $L : \alpha \to \alpha \to \alpha$ whose rows
+  $j \mapsto L\,i\,j$ and columns $i \mapsto L\,i\,j$ are all bijections;
+  \item the bundled structure \code{LatinSquare $\alpha$} with coercion to $\alpha \to \alpha \to \alpha$,
+  \code{L.rowEquiv i}, \code{L.isLatinSquare}, and \code{LatinSquare.ofIsLatinRectangle};
+  \item the additive Cayley square \code{LatinSquare.add (Fin n)} and isotopism map
+  \code{L.isotopicMap $\sigma_R$ $\sigma_C$ $\sigma_S$}.
+\end{itemize}
+
+\subsection{Board Slices and Cyclic / Incremental Predicates}
+
+For a board cell $ij = (i, j) \in \code{Fin n} \times \code{Fin n}$, define
+\[
+  \code{sumOf}(i, j) := i.\code{val} + j.\code{val} \in \Nat,
+  \qquad
+  \code{diffOf}(i, j) := (i.\code{val} : \Int) - (j.\code{val} : \Int) \in \Int.
+\]
+For any threshold $q \in \Nat$, table $L : \code{Fin n} \to \code{Fin n} \to \code{Fin n}$, and
+decidable predicate $P$ on $\code{Fin n} \times \code{Fin n}$, the strict sublevel slice is
+\[
+  \code{subLevelSlice } q\, L\, P := \{ ij \in \code{Fin n} \times \code{Fin n} \mid P(ij) \land (L\, ij.1\, ij.2).\code{val} < q \},
+\]
+specialized to rows (\code{subLevelRow}), columns (\code{subLevelCol}), sum-diagonals
+(\code{subLevelSDiag}), and difference-diagonals (\code{subLevelDDiag}). Writing
+$\code{incrIdx } i\, m := \langle (i.\code{val} + m) \bmod n, \dots \rangle \in \code{Fin n}$:
+
+\begin{definition}[Cyclic and Incremental Squares; \code{Defs.lean}]
+\label{def:cyc-inc}
+Let $L : \code{Fin n} \to \code{Fin n} \to \code{Fin n}$.
+\begin{enumerate}[leftmargin=1.5em,nosep]
+  \item $L$ is \emph{cyclic} (\code{IsCyclic L}) if for all $i, j \in \code{Fin n}$,
+  \[
+    \bigl(L\, (\code{incrIdx } i\, 1)\, j\bigr).\code{val} = \bigl((L\, i\, j).\code{val} + 1\bigr) \bmod n.
+  \]
+  \item $L$ is \emph{incremental} (\code{IsIncremental L}) if for every $1 \le q \le n$, every
+  row, column, sum-diagonal, and difference-diagonal sublevel slice has cardinality at most $q$:
+  \[
+    \code{RowsIncOk } q\, L \;\land\; \code{ColsIncOk } q\, L \;\land\;
+    \code{SDiagsIncOk } q\, L \;\land\; \code{DDiagsIncOk } q\, L.
+  \]
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[$(n,q)$-Queens Solutions; \code{Defs.lean}]
+\label{def:nq}
+A set of cells $Q \subseteq \code{Fin n} \times \code{Fin n}$ is an \emph{$(n,q)$-queens solution}
+(\code{IsNQQueensSol q Q}) if $|Q| = n q$ and every row, column, sum-diagonal, and
+difference-diagonal contains at most $q$ elements of $Q$. Given $L$, its $q$-th strict sublevel
+set is
+\[
+  \code{queensFromSquare } q\, L := \{ ij \in \code{Fin n} \times \code{Fin n} \mid (L\, ij.1\, ij.2).\code{val} < q \}.
+\]
+\end{definition}
+
+\subsection{Cyclic Latin Squares as Isotopes of \code{LatinSquare.add (Fin n)}}
+
+Given a column function $f : \code{Fin n} \to \code{Fin n}$, define the shifted Cayley table
+$\code{cyclicSquare } f\, i\, j := \code{incrIdx } i\, (f\, j).\code{val}$. When
+$\sigma \in \code{Equiv.Perm (Fin n)}$ is a column permutation, \code{isLatinSquare\_cyclicSquare}
+yields a bundled \code{PaperLib} Latin square
+\[
+  \code{cyclicLatinSquare } \sigma : \code{LatinSquare (Fin n)}.
+\]
+
+\begin{proposition}[Characterization of Cyclic Latin Squares; \code{Defs.lean}]
+\label{prop:cyclic-char}
+\leavevmode
+\begin{enumerate}[leftmargin=1.5em,nosep]
+  \item \textup{(\code{cyclicLatinSquare\_eq\_isotopicMap\_add})} For \code{[NeZero n]} and any
+  $\sigma \in \code{Equiv.Perm (Fin n)}$,
+  \begin{align*}
+    \code{cyclicLatinSquare } \sigma
+    &= \bigl(\code{LatinSquare.add (Fin n)}\bigr).\code{isotopicMap} \\
+    &\qquad (\code{Equiv.refl \_})\; \sigma^{-1}\; (\code{Equiv.refl \_}).
+  \end{align*}
+  \item \textup{(\code{exists\_perm\_of\_isCyclic})} Conversely, for $n > 0$, every cyclic
+  $L : \code{LatinSquare (Fin n)}$ equals $\code{cyclicLatinSquare } \sigma$ where
+  $\sigma = L.\code{rowEquiv } 0$ is its $0$-th row permutation.
+\end{enumerate}
+\end{proposition}
+
+\section{Incremental Latin Squares Represent $(n,q)$-Queens Solutions}
+\label{sec:rep}
+
+For any $1 \le q \le n$ and bijective row/column slice of a Latin square $L$, counting via
+\code{card\_filter\_lt\_of\_bijective} shows that every row and column sublevel slice has
+cardinality \emph{exactly} $q$ (\code{latin\_row\_card\_eq}, \code{latin\_col\_card\_eq}).
+Consequently, a Latin square is incremental if and only if its sum- and difference-diagonals
+satisfy the $q$-bound (\code{isIncremental\_iff\_diags\_of\_isLatinSquare}), and fiberwise
+summation over the $n$ rows gives $|\code{queensFromSquare } q\, L| = n q$:
+
+\begin{theorem}[Sublevel-Set Representation; \code{incremental\_latinSquare\_represents\_nqQueens}]
+\label{thm:main1}
+Let $L : \code{LatinSquare (Fin n)}$ satisfy \code{IsIncremental L}. Then for every $q \in \Nat$
+with $1 \le q \le n$, \code{queensFromSquare q L} is an $(n,q)$-queens solution:
+\[
+  \code{IsNQQueensSol } q\, (\code{queensFromSquare } q\, L).
+\]
+\end{theorem}
+
+\section{The Injective-Majorization Principle}
+\label{sec:inj-maj}
+
+To avoid $O(n^3)$ cardinality checks across all $n$ thresholds and $4n - 2$ diagonals, we bound
+each diagonal slice by a single pointwise majorant.
+
+\begin{lemma}[Injective-Majorization Principle; \code{Defs.lean}]
+\label{lem:inj-maj}
+\leavevmode
+\begin{enumerate}[leftmargin=1.5em,nosep]
+  \item \textup{(\code{slice\_ok\_of\_le\_and\_inj})} For any decidable slice predicate $P$ and
+  function $f : \code{Fin n} \times \code{Fin n} \to \Nat$ such that $f(ij) \le (L\, ij.1\, ij.2).\code{val}$
+  for all $ij$ and $f$ is injective on $\{ij \mid P(ij)\}$, we have
+  $|\code{subLevelSlice } q\, L\, P| \le q$ for every $q \in \Nat$.
+  \item \textup{(\code{diags\_ok\_of\_le\_and\_inj})} In particular, if $f_s, f_d \le L$ pointwise
+  and $f_s$ (resp.\ $f_d$) is injective along every sum-diagonal (resp.\ difference-diagonal),
+  then \code{SDiagsIncOk q L} and \code{DDiagsIncOk q L} hold for all $1 \le q \le n$.
+\end{enumerate}
+\end{lemma}
+
+To make modular entries $(i + \code{cf } j) \bmod n$ amenable to Lean's linear arithmetic solver
+\code{omega}, \code{splitMod cf ij} replaces modulo by conditional subtraction (equal whenever
+$\code{cf } j < n$, \code{mod\_eq\_splitMod}). Combining Proposition~\ref{prop:cyclic-char},
+\code{isIncremental\_iff\_diags\_of\_isLatinSquare}, and Lemma~\ref{lem:inj-maj} yields the
+master existence reduction \code{exists\_cyclic\_incremental\_of\_majorants}: any column function
+$\code{cf} : \code{Fin n} \to \Nat$ that is bounded by $n$ and injective, together with
+diagonal-injective majorants $f_s, f_d \le \code{splitMod cf}$, produces a permutation
+$\sigma \in \code{Equiv.Perm (Fin n)}$ whose \code{cyclicLatinSquare $\sigma$} is cyclic and
+incremental.
+
+\section{Four Infinite Families of Incremental Cyclic Latin Squares}
+\label{sec:families}
+
+In \code{Papers/incremental\_nc\_coins/Families.lean}, we instantiate
+\code{exists\_cyclic\_incremental\_of\_majorants} across four residue classes modulo $6$.
+Writing $m = \lfloor n/2 \rfloor$, $k = \lfloor n/3 \rfloor$, and $l = \code{splitMod cf } (i, j)$:
+along a sum-diagonal $i + j = s$ we have $l \equiv s + \code{cf}(j) - j \pmod n$, and along a
+difference-diagonal $i - j = d$ we have $l \equiv d + \code{cf}(j) + j \pmod n$. When
+$\gcd(n, 6) > 1$, diagonal collisions are unavoidable; our majorants $f_s, f_d$ shift colliding
+corner or seam regions downward into values omitted along that diagonal.
+
+\subsection{Family $F_1$: $n \equiv 1 \text{ or } 5 \pmod 6$ (\code{case\_fam1})}
+
+Define $\code{cif1}(j) := (-2j) \bmod n$. Since $\gcd(2, n) = \gcd(3, n) = 1$, $\code{cif1}$ is
+injective and $l = \code{splitMod cif1}$ is already injective along every sum-diagonal (step $-3$)
+and difference-diagonal (step $-1$) with no downward shifts ($f_s = f_d = \code{splitMod cif1}$).
+
+\subsection{Family $F_2$: $n \equiv 2 \text{ or } 4 \pmod 6$, $n \ge 10$ (\code{case\_fam2})}
+
+With $n = 2m$ ($m \ge 5$, $\gcd(3, n) = 1$), $\code{cif2}(j)$ computes $(2j + m + 1) \bmod n$ on
+$j < m$ and $(2(j - m) + m + 4) \bmod n$ on $j \ge m$. Cross-half collisions occur only in two
+small corner regions, resolved by \code{sifs2} and \code{sifd2} (Table~\ref{tab:fam2}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Dir. & Shifted cell region & Unshifted $l$ & Majorant & Disjointness \\
+\midrule
+Sum & $i < 3,\; j = n - 3 + r$ ($r \in \{0,1,2\}$) & $i + m - 2 + 2r \ge 3$ & $r \in \{0, 1, 2\}$ & $r$ omitted outside corner \\
+Diff & $(i, j) = (n - 1, n - 1)$ ($d = 0$) & $m + 1 \ge 6$ & $1$ & $1$ omitted for $j < n - 1$ \\
+\bottomrule
+\end{tabular}
+\caption{Collision regions and majorant shifts for Family~$F_2$ ($n = 2m \ge 10$).}
+\label{tab:fam2}
+\end{table}
+
+\subsection{Family $F_3$: $n \equiv 3 \pmod 6$, $n \ge 27$ (\code{case\_fam3})}
+
+With $n = 3k$ ($k \ge 9$, $\gcd(2, n) = \gcd(4, n) = 1$), columns partition into three blocks
+$u k \le j < (u + 1) k$ ($u \in \{0, 1, 2\}$), where $\code{cif3}(j) = (3(j - uk) + 2k + 4u) \bmod n$.
+Within each block $l$ steps by $+2$ on sum-diagonals and $+4$ on difference-diagonals; cross-block
+collisions between $u = 0$ and $u = 2$ are resolved by \code{sifs3} and \code{sifd3}
+(Table~\ref{tab:fam3}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Dir. & Shifted corner cells & Unshifted $l$ & Majorant & Value on diagonal \\
+\midrule
+Sum & $i < 4,\; j = n - 4 + r$ ($r \in \{0, 1\}$) & $\ge 2k - 4$ & $l - k$ & $(s + k + 2r) \bmod n$ \\
+Sum & $i < 4,\; j = n - 4 + r$ ($r \in \{2, 3\}$) & $\ge 2k + 2$ & $l - 2k$ & $(s + 2r) \bmod n$ \\
+Diff & $i \ge n - 2,\; j = n - 2$ ($r = i - n + 2$) & $r + 2k$ & $l - 2k = r$ & $d \bmod n$ \\
+Diff & $i \ge n - 2,\; j = n - 1$ ($r = i - n + 2$) & $r + 2k + 3$ & $l - k = r + k + 3$ & $(d + k + 4) \bmod n$ \\
+\bottomrule
+\end{tabular}
+\caption{Corner collision regions and majorant shifts for Family~$F_3$ ($n = 3k \ge 27$).}
+\label{tab:fam3}
+\end{table}
+
+\subsection{Family $F_4$: $n \equiv 0 \pmod 6$, $n \ge 12$ (\code{case\_fam4})}
+
+With $n = 2m = 3k$ ($m \ge 6$, $k \ge 4$), $\code{cif4}$ places three boundary pins
+$0 \mapsto n - 2$, $m - 2 \mapsto 0$, and $n - 1 \mapsto 2$, while $1 \le j \le m - 3$ steps
+through $\{4, 6, \dots, n - 4\}$ via $2j + 2$ and $m - 1 \le j \le n - 2$ steps through
+$\{1, 3, \dots, n - 1\}$ via $2(j - (m - 1)) + 1$. Sum-diagonal collisions occur at three seams
+($j \in \{m - 1, n - 5, n - 1\}$), shifted by \code{sifs4} into the three omitted residues
+$\{(s + 2) \bmod n, (s + m) \bmod n, (s + m + 1) \bmod n\}$. Difference-diagonal collisions within
+each block occur at column separation $k$ and are shifted by \code{sifd4} into the vacant residue
+class $(d + 1) \bmod 3$ (Table~\ref{tab:fam4}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Dir. & Shifted cell region / pin & Unshifted $l$ & Majorant & Offset from $s$ / $d$ \\
+\midrule
+Sum & Seams $j = m - 1, n - 5, n - 1$ & $i+1, i+n-7, i+2$ & $l-1, l-(m-2), l-1$ & $m+1, m, 2 \pmod n$ \\
+Diff & $1 + k \le j \le m - 3,\; i \ge k$ & $i + 2j + 2 - n \ge 4$ & $l - 1$ & $[4, m - 8]$ \\
+Diff & $j = m - 1 + k,\; k \le i < 2k$ & $i - k + 1 \ge 1$ & $l - 1$ & $m - 1$ \\
+Diff & $j = m - 1 + k,\; i \ge 2k$ & $i - k + 1 \ge k + 1$ & $l - 4$ ($n=12$), $l - 5$ & $2$ ($n=12$), $m - 5$ \\
+Diff & $m + k \le j \le n - 2,\; i \ge k$ & $i + 2j - 2n + 3 \ge 3$ & $l - 2$ & $[m + 1, n - 5]$ \\
+Diff & Pins $j = 0, m - 2, n - 1$ & $(i + \code{cif4 } j) \bmod n$ & $l$ & $-2, m - 2, n + 1$ \\
+\bottomrule
+\end{tabular}
+\caption{Seam and block collision regions for Family~$F_4$ ($n = 2m = 3k \ge 12$).}
+\label{tab:fam4}
+\end{table}
+
+\section{Small Cyclic Cases and Non-Cyclic Witnesses}
+\label{sec:small}
+
+In \code{Papers/incremental\_nc\_coins/SmallCases.lean}:
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Small cyclic cases $n \in \{8, 9, 15, 21\}$:} Using symmetry ($j_1 < j_2$) and
+  computing the second cell's row directly from the diagonal constraint,
+  \code{exists\_cyclic\_incremental\_of\_decide} reduces diagonal injectivity to at most
+  $n^2(n - 1)/2$ ordered pairs ($4410$ at $n = 21$), certified via \code{by decide} for explicit
+  column functions and majorants (\code{case8}, \code{case9}, \code{case15}, \code{case21}).
+  \item \textbf{Non-cyclic witnesses $n \in \{4, 6\}$:} When $\gcd(n, 6) > 1$, the Hall--Paige /
+  toroidal $n$-queens obstruction forces diagonal collisions in every cyclic Latin square; for
+  $n \in \{4, 6\}$, exhaustive search over all $4! = 24$ and $6! = 720$ permutations confirms no
+  cyclic solution exists~\cite{CompanionRepo}. We construct bundled \code{PaperLib} Latin squares
+  \code{sqr4 : LatinSquare (Fin 4)} and \code{sqr6 : LatinSquare (Fin 6)} via
+  \code{LatinSquare.ofIsLatinRectangle}:
+  \[
+    \code{sqr4} :=
+    \begin{pmatrix}
+      2 & 0 & 1 & 3 \\
+      1 & 3 & 2 & 0 \\
+      0 & 2 & 3 & 1 \\
+      3 & 1 & 0 & 2
+    \end{pmatrix},
+    \qquad
+    \code{sqr6} :=
+    \begin{pmatrix}
+      1 & 0 & 2 & 3 & 5 & 4 \\
+      3 & 1 & 4 & 0 & 2 & 5 \\
+      4 & 3 & 5 & 2 & 1 & 0 \\
+      0 & 2 & 1 & 5 & 4 & 3 \\
+      2 & 5 & 0 & 4 & 3 & 1 \\
+      5 & 4 & 3 & 1 & 0 & 2
+    \end{pmatrix},
+  \]
+  and certify \code{isIncremental\_sqr4}, \code{not\_isCyclic\_sqr4}, \code{isIncremental\_sqr6},
+  and \code{not\_isCyclic\_sqr6} by \code{decide}.
+\end{itemize}
+
+\section{Main Existence Theorems}
+\label{sec:main}
+
+Combining Families $F_1$--$F_4$ with \code{case8}, \code{case9}, \code{case15}, \code{case21},
+\code{sqr4}, \code{sqr6}, and Theorem~\ref{thm:main1} in \code{Papers/incremental\_nc\_coins/Main.lean}
+yields:
+
+\begin{theorem}[Cyclic Existence; \code{exists\_cyclic\_incremental\_latinSquare}]
+\label{thm:main2}
+For every $n \ge 4$ with $n \neq 4$ and $n \neq 6$, there exists a column permutation
+$\sigma \in \code{Equiv.Perm (Fin n)}$ such that
+$\code{cyclicLatinSquare } \sigma : \code{LatinSquare (Fin n)}$ is cyclic and incremental.
+\end{theorem}
+
+\begin{theorem}[Unconditional Existence; \code{exists\_incremental\_latinSquare}]
+\label{thm:main3}
+For every $n \ge 4$, there exists $L : \code{LatinSquare (Fin n)}$ satisfying \code{IsIncremental L}.
+\end{theorem}
+
+\begin{theorem}[Simultaneous $(n,q)$-Queens Representation; \code{exists\_incremental\_latinSquare\_representing\_nqQueens}]
+\label{thm:main4}
+For every $n \ge 4$, there exists $L : \code{LatinSquare (Fin n)}$ satisfying \code{IsIncremental L}
+such that for every $q \in \Nat$ with $1 \le q \le n$,
+\[
+  \code{IsNQQueensSol } q\, (\code{queensFromSquare } q\, L).
+\]
+\end{theorem}
+
+\section{Algorithmic Complexity and Formal Verification}
+\label{sec:verification}
+
+Because \code{cif1}--\code{cif4} are piecewise-linear, computing $\sigma(j)$ takes $O(1)$ time per
+column ($O(n)$ total), and evaluating $(L\,i\,j).\code{val} < q$ takes $O(1)$ time per cell
+($O(n^2)$ for the full square, yielding all $n$ non-empty $(n,q)$-queens solutions simultaneously).
+
+The Lean~4 formalization is organized as a standalone \code{google-deepmind/formal-papers} package
+(\code{leanprover/lean4:v4.36.0}) across four Lean~4 \code{module} files:
+\code{Defs.lean}, \code{Families.lean}, \code{SmallCases.lean}, and \code{Main.lean}. Running the
+\code{PaperLib} verification suite (\code{pre\_commit.py --audit-package}) passes all 14 checks:
+zero \code{sorry}s, zero warnings (\code{warningAsError = true}), all 19 Mathlib/PaperLib linters
+clean across 465 declarations, module-system compliance, kernel hygiene, and axiom audit restricted
+exclusively to the standard Lean axioms \code{propext}, \code{Classical.choice}, and
+\code{Quot.sound}.
+
+\begin{thebibliography}{99}
+\raggedright
+
+\bibitem{LLW1990}
+M.-H. Le, W. Li, and E. T. Wang,
+\emph{A generalization of the $n$-queen problem},
+J. Systems Sci.\ Math.\ Sci.\ \textbf{3} (1990), no.~2, 183--192,
+\url{https://zbmath.org/4212061}.
+
+\bibitem{BS2009}
+J. Bell and B. Stevens,
+\emph{A survey of known results and research areas for $n$-queens},
+Discrete Math.\ \textbf{309} (2009), no.~1, 1--31,
+\url{https://www.sciencedirect.com/science/article/pii/S0012365X07010394}.
+
+\bibitem{CW2010}
+N. J. Cavenagh and I. M. Wanless,
+\emph{On the number of transversals in Cayley tables of cyclic groups},
+Discrete Appl.\ Math.\ \textbf{158} (2010), no.~2, 136--146,
+\url{https://doi.org/10.1016/j.dam.2009.09.006}.
+
+\bibitem{MY2026}
+M. Mirzavaziri and D. Yaqubi,
+\emph{Cyclic Latin Eulerian numbers},
+arXiv:2609.28808 (2026),
+\url{https://arxiv.org/abs/2609.28808}.
+
+\bibitem{FormalPapers}
+Google DeepMind,
+\emph{Formal Papers and PaperLib (\code{PaperLib.Combinatorics.LatinSquare.Basic})},
+\url{https://github.com/google-deepmind/formal-papers} and
+\url{https://google-deepmind.github.io/formal-papers/}.
+
+\bibitem{CompanionRepo}
+M. Duponcheel and L. Duponcheel,
+\emph{Companion repository: Incremental $(n,q)$-queens problem},
+\url{https://github.com/NofanTasi/incremental-nc-coins-problem}.
+
+\bibitem{PalomarLean}
+L. Duponcheel and M. Duponcheel,
+\emph{Palomar Lean formalization},
+\url{https://github.com/LucDuponcheelAtGitHub/incremental-nc-coins} and
+\url{https://palomar-registry.org/entry?id=PALOMAR-2026-11-14-000018&version=1}.
+
+\bibitem{MO510135}
+M. Duponcheel, \emph{MathOverflow \#510135}, \url{https://mathoverflow.net/questions/510135}.
+
+\bibitem{PSE138939}
+M. Duponcheel, \emph{Puzzling SE \#138939}, \url{https://puzzling.stackexchange.com/questions/138939}.
+
+\bibitem{MO516225}
+L. Duponcheel, \emph{MathOverflow \#516225}, \url{https://mathoverflow.net/questions/516225}.
+
+\end{thebibliography}
+
+\end{document}
